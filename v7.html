@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Humanized Paragraph Fixer</title>
+  <style>
+    /* Modern, clean UI without external libs */
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa4b2; --accent:#6ee7b7; --glass: rgba(255,255,255,0.03);
+      --glass-2: rgba(255,255,255,0.02);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,#071022 0%, #071422 100%);color:#e6eef6}
+    .wrap{max-width:1100px;margin:36px auto;padding:20px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+    header h1{font-size:20px;margin:0}
+    header p{color:var(--muted);margin:0;font-size:13px}
+
+    .grid{display:grid;grid-template-columns:1fr 380px;gap:18px}
+    .card{background:linear-gradient(180deg,var(--card), #071026);border-radius:14px;padding:16px;box-shadow:0 6px 30px rgba(2,6,23,0.6);}
+
+    textarea{width:100%;min-height:300px;border-radius:10px;padding:14px;background:var(--glass);border:1px solid rgba(255,255,255,0.03);color:inherit;font-size:15px;resize:vertical}
+
+    label{display:block;color:var(--muted);font-size:13px;margin-bottom:8px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    .btn{background:linear-gradient(90deg,var(--accent),#39b98a);border:none;padding:10px 12px;border-radius:10px;color:#012;cursor:pointer;font-weight:600}
+    .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.05);color:var(--muted)}
+
+    .option{margin-bottom:12px}
+    .row{display:flex;gap:10px;align-items:center}
+    .small{font-size:13px;color:var(--muted)}
+
+    .output{min-height:250px;padding:12px;border-radius:10px;background:linear-gradient(180deg,var(--glass),var(--glass-2));border:1px solid rgba(255,255,255,0.02);font-size:15px}
+
+    .meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+    .chip{background:rgba(255,255,255,0.03);padding:8px 10px;border-radius:999px;font-size:13px;color:var(--muted)}
+
+    .footer{margin-top:14px;color:var(--muted);font-size:13px}
+
+    .toggle{display:flex;align-items:center;gap:8px}
+    input[type=range]{width:100%}
+
+    .history{max-height:220px;overflow:auto;padding:6px;border-radius:8px;border:1px dashed rgba(255,255,255,0.02)}
+    .history button{display:block;width:100%;text-align:left;padding:8px;border-radius:6px;border:none;background:transparent;color:var(--muted);cursor:pointer}
+
+    .top-actions{display:flex;gap:8px}
+
+    @media (max-width:980px){.grid{grid-template-columns:1fr;}.card{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Humanized Paragraph Fixer</h1>
+        <p>Humanize text, fix punctuation, polish readability. Conservative by default — meaning preserved.</p>
+      </div>
+      <div class="top-actions">
+        <button class="btn" id="pasteBtn">Paste</button>
+        <button class="btn ghost" id="clearBtn">Clear</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <label for="input">Input text</label>
+        <textarea id="input" placeholder="Paste your article or paragraph here..."></textarea>
+
+        <div style="margin-top:12px" class="row">
+          <div style="flex:1">
+            <label class="small">Aggressiveness (conservative → higher changes)</label>
+            <input id="aggressiveness" type="range" min="0" max="10" value="3">
+          </div>
+          <div style="width:120px;text-align:right">
+            <label class="small">Language</label>
+            <select id="lang" style="width:100%;padding:8px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.03);color:inherit">
+              <option value="en-US">English (US)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="meta">
+          <div class="chip" id="wordCount">Words: 0</div>
+          <div class="chip" id="charCount">Chars: 0</div>
+          <div class="chip" id="sentCount">Sentences: 0</div>
+          <div class="chip" id="readScore">Readability: —</div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button class="btn" id="processBtn">Humanize & Fix</button>
+          <button class="btn ghost" id="lightFixBtn">Quick Fix</button>
+          <button class="btn ghost" id="undoBtn">Undo</button>
+        </div>
+
+        <div class="footer">
+          <strong>Notes:</strong> This tool uses conservative, local heuristics. It tries not to change meaning. It can't guarantee bypassing automated detectors. Use responsibly and review the output.
+        </div>
+      </div>
+
+      <aside class="card">
+        <label>Options</label>
+        <div class="option">
+          <div class="row">
+            <input id="useContractions" type="checkbox" checked>
+            <label for="useContractions" style="margin:0;color:var(--muted)">Use natural contractions (don't, it's)</label>
+          </div>
+          <div class="small">Conservative substitutions only. Won't contract proper nouns or dates.</div>
+        </div>
+
+        <div class="option">
+          <div class="row">
+            <input id="fixQuotes" type="checkbox" checked>
+            <label style="margin:0;color:var(--muted)">Normalize quotes and dashes</label>
+          </div>
+        </div>
+
+        <div class="option">
+          <div class="row">
+            <input id="synonymSwap" type="checkbox">
+            <label style="margin:0;color:var(--muted)">Subtle synonym swaps (varies wording)</label>
+          </div>
+          <div class="small">If enabled, replaces some high-frequency words with synonyms. Conservative by default.</div>
+        </div>
+
+        <div class="option">
+          <div class="row">
+            <input id="sentenceVary" type="checkbox" checked>
+            <label style="margin:0;color:var(--muted)">Vary sentence starts to sound natural</label>
+          </div>
+        </div>
+
+        <label style="margin-top:10px">History</label>
+        <div class="history" id="history"></div>
+
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button class="btn ghost" id="copyBtn">Copy Output</button>
+          <button class="btn" id="downloadBtn">Download .txt</button>
+        </div>
+
+      </aside>
+    </div>
+
+    <div style="max-width:1100px;margin:18px auto 60px">
+      <label>Output</label>
+      <div id="output" class="output" contenteditable="true" aria-label="humanized output" spellcheck="true"></div>
+    </div>
+  </div>
+
+  <script>
+    // Small local heuristics-based humanizer. No external APIs. Not guaranteed to evade detectors.
+    const inputEl = document.getElementById('input');
+    const outputEl = document.getElementById('output');
+    const processBtn = document.getElementById('processBtn');
+    const lightFixBtn = document.getElementById('lightFixBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const pasteBtn = document.getElementById('pasteBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    const wordCountEl = document.getElementById('wordCount');
+    const charCountEl = document.getElementById('charCount');
+    const sentCountEl = document.getElementById('sentCount');
+    const readScoreEl = document.getElementById('readScore');
+    const historyEl = document.getElementById('history');
+
+    let history = [];
+
+    // Minimal contraction map (conservative)
+    const contractions = {
+      "do not":"don't","does not":"doesn't","did not":"didn't","is not":"isn't","are not":"aren't",
+      "will not":"won't","would not":"wouldn't","have not":"haven't","has not":"hasn't","I am":"I'm",
+      "I will":"I'll","I would":"I'd","you are":"you're","we are":"we're","they are":"they're",
+      "it is":"it's","that is":"that's","there is":"there's"
+    };
+
+    const synonymMap = {
+      "important":["notable","key"],
+      "use":["use","employ","utilize"],
+      "show":["show","demonstrate","reveal"],
+      "help":["help","assist","aid"],
+      "many":["many","numerous","several"],
+      "change":["change","adjust","modify"],
+      "good":["good","solid","strong"],
+      "bad":["poor","weak"],
+      "increase":["increase","rise","grow"]
+    };
+
+    function saveHistory(original, transformed){
+      history.unshift({original,transformed,at:new Date().toISOString()});
+      if(history.length>20) history.pop();
+      renderHistory();
+    }
+    function renderHistory(){
+      historyEl.innerHTML='';
+      history.forEach((h,idx)=>{
+        const btn = document.createElement('button');
+        btn.textContent = new Date(h.at).toLocaleString() + ' — ' + truncate(h.original,60);
+        btn.onclick = ()=>{
+          outputEl.textContent = h.transformed;
+        };
+        historyEl.appendChild(btn);
+      })
+    }
+    function truncate(s,n){return s.length>n? s.slice(0,n-1)+'…':s}
+
+    function stats(text){
+      const words = text.trim().length? text.trim().split(/\s+/).length:0;
+      const chars = text.length;
+      const sents = text.trim().length? text.split(/[.!?]+\s*/).filter(Boolean).length:0;
+      wordCountEl.textContent = 'Words: '+words;
+      charCountEl.textContent = 'Chars: '+chars;
+      sentCountEl.textContent = 'Sentences: '+sents;
+      readScoreEl.textContent = 'Readability: '+Math.max(0,Math.round((206.835 - 1.015*(words/(sents||1)) - 84.6*(chars/(words||1))) ))
+    }
+
+    function normalizeSpaces(text){
+      return text.replace(/\u00A0/g,' ').replace(/[\t\u000B\f\r]+/g,' ').replace(/ +/g,' ').trim();
+    }
+
+    function fixPunctuation(text){
+      // Normalize quotes and spaces around punctuation
+      let t = text;
+      t = t.replace(/[“”„«»]/g,'"').replace(/[‘’‹›]/g,"'");
+      t = t.replace(/\s+([,;:\.\!\?\)])/g,'$1');
+      t = t.replace(/(\(|\[)\s+/g,'$1');
+      t = t.replace(/\s+--\s+/g,' — ');
+      // ensure space after punctuation
+      t = t.replace(/([,;:\.\!\?])([^\s\)\]\.,!?:;])/g,'$1 $2');
+      // add period to lines that look like sentence fragments (conservative)
+      t = t.replace(/([^\.\!\?\n])\n(?=[A-Z0-9])/g,'$1.\n');
+      // Fix multiple punctuation
+      t = t.replace(/\?\!+/g,'?!').replace(/\!\?+/g,'!?');
+      return t;
+    }
+
+    function applyContractions(text){
+      // conservative: only replace lowercase or capitalized exact phrases
+      for(const [k,v] of Object.entries(contractions)){
+        const re = new RegExp('\\b'+escapeRegExp(k)+'\\b','ig');
+        text = text.replace(re, (m)=>{
+          // Keep capitalization if started with capital
+          if(/^[A-Z]/.test(m)){
+            const cap = v.charAt(0).toUpperCase()+v.slice(1);
+            return cap;
+          }
+          return v;
+        });
+      }
+      return text;
+    }
+
+    function synonymSwap(text, chance=0.08){
+      // Replace only standalone words with conservative synonyms
+      return text.replace(/\b([A-Za-z]{3,})\b/g,(m)=>{
+        const key = m.toLowerCase();
+        if(synonymMap[key] && Math.random()<chance){
+          const list = synonymMap[key];
+          const pick = list[Math.floor(Math.random()*list.length)];
+          // preserve case
+          if(isCapitalized(m)) return capitalize(pick);
+          return pick;
+        }
+        return m;
+      });
+    }
+
+    function varySentenceStarts(text, chance=0.25){
+      // Add small natural transition words to some sentences to vary rhythm
+      const transitions = ['Also','Additionally','Importantly','In practice','However','Meanwhile','Often'];
+      return text.split(/([\.\!\?]+\s+)/).map((chunk,i,arr)=>{
+        // chunk holds either sentence text or the separator; we only transform sentence parts (even indices)
+        if(i%2===0){
+          const s = chunk.trim();
+          if(!s) return chunk;
+          if(Math.random()<chance && s.split(' ').length>6){
+            const t = transitions[Math.floor(Math.random()*transitions.length)];
+            // Don't overdo if it already starts with transition
+            if(!/^(Also|Additionally|Importantly|However|Meanwhile|Often|In practice)\b/i.test(s)){
+              return t + ', ' + s;
+            }
+          }
+        }
+        return chunk;
+      }).join('');
+    }
+
+    function humanizeText(original, opts={aggr:3,contractions:true,synonyms:false,vary:true}){
+      if(!original || !original.trim()) return '';
+      let text = normalizeSpaces(original);
+      text = fixPunctuation(text);
+
+      // split paragraphs, handle each paragraph
+      const paras = text.split(/\n{2,}/).map(p=>p.trim()).filter(Boolean);
+      const outParas = paras.map(par=>{
+        // sentence-normalize conservatively
+        par = par.replace(/\s*\n\s*/g,' ');
+        // optionally apply contractions
+        if(opts.contractions) par = applyContractions(par);
+        // synonym swaps scale with aggressiveness
+        if(opts.synonyms && opts.aggr>3) par = synonymSwap(par, Math.min(0.18, 0.02*opts.aggr));
+        // vary sentence starts slightly when allowed
+        if(opts.vary) par = varySentenceStarts(par, Math.min(0.4, 0.02*opts.aggr));
+
+        // Small stylistic touch: occasionally break long sentences into two by adding a semi-colon or period
+        if(opts.aggr>6){
+          par = breakLongSentences(par);
+        }
+        return par;
+      });
+
+      const final = outParas.join('\n\n');
+      return final;
+    }
+
+    function breakLongSentences(text){
+      // Very conservative: if sentence > 24 words, insert a comma + conjunction or period
+      return text.replace(/([^.!?]+[.!?\n\r]+)/g, (m)=>{
+        const words = m.trim().split(/\s+/);
+        if(words.length>28){
+          // insert a natural break after roughly half
+          const half = Math.floor(words.length/2);
+          return words.slice(0,half).join(' ') + ', ' + words.slice(half).join(' ');
+        }
+        return m;
+      });
+    }
+
+    // Utils
+    function escapeRegExp(s){return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}
+    function isCapitalized(s){return /^[A-Z]/.test(s)}
+    function capitalize(s){return s.charAt(0).toUpperCase()+s.slice(1)}
+
+    // Buttons
+    processBtn.addEventListener('click', ()=>{
+      const original = inputEl.value;
+      const opts = {
+        aggr: Number(document.getElementById('aggressiveness').value),
+        contractions: document.getElementById('useContractions').checked,
+        synonyms: document.getElementById('synonymSwap').checked,
+        vary: document.getElementById('sentenceVary').checked
+      };
+      const transformed = humanizeText(original, opts);
+      saveHistory(original, transformed);
+      outputEl.textContent = transformed;
+      stats(transformed);
+    });
+
+    lightFixBtn.addEventListener('click', ()=>{
+      const original = inputEl.value;
+      const transformed = fixPunctuation(normalizeSpaces(original));
+      saveHistory(original, transformed);
+      outputEl.textContent = transformed;
+      stats(transformed);
+    });
+
+    copyBtn.addEventListener('click', async ()=>{
+      try{
+        await navigator.clipboard.writeText(outputEl.innerText || outputEl.textContent);
+        copyBtn.textContent = 'Copied!';
+        setTimeout(()=>copyBtn.textContent='Copy Output',1200);
+      }catch(e){
+        alert('Copy failed — select and copy manually.');
+      }
+    });
+
+    downloadBtn.addEventListener('click', ()=>{
+      const blob = new Blob([outputEl.innerText || outputEl.textContent], {type:'text/plain;charset=utf-8'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'humanized.txt';
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+
+    undoBtn.addEventListener('click', ()=>{
+      if(history.length>0){
+        history.shift();
+        if(history.length>0) outputEl.textContent = history[0].transformed; else outputEl.textContent='';
+        renderHistory();
+      }
+    });
+
+    pasteBtn.addEventListener('click', async ()=>{
+      try{
+        const txt = await navigator.clipboard.readText();
+        inputEl.value = txt;
+        stats(txt);
+      }catch(e){
+        alert('Paste from clipboard failed. Use Ctrl+V.');
+      }
+    });
+
+    clearBtn.addEventListener('click', ()=>{inputEl.value=''; outputEl.textContent=''; stats('');});
+
+    inputEl.addEventListener('input', ()=>stats(inputEl.value));
+
+    // initialize
+    stats('');
+
+    // friendly reminder about limitations in UI
+    console.log('Humanized Paragraph Fixer loaded. Review outputs before publishing.');
+
+  </script>
+</body>
+</html>
